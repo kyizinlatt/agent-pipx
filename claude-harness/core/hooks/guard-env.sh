@@ -28,8 +28,17 @@ is_env_basename() {
 }
 
 # Path-ish reference to .env / .env.* (shared by path fields and Bash commands).
+#
+# Both sides are written as "what may NOT touch .env" rather than a list of what may: a list of
+# allowed neighbours missed the glob (`cat .env*`), the redirect (`cat <.env`) and the subshell
+# (`$(cat .env)`), and each of those prints the file.
+#   before: anything but a name character, `.`, `-` or `\` — so `process.env`, `prod.env` and the
+#           regex `process\.env` are not references to the file.
+#   after:  anything but a name character — so `.envrc` and `.environment` are other files.
+# Not caught: a name built at run time (`.en[v]`, `.e""nv`, a variable). The hook is a guard
+# against the ordinary command, not a sandbox.
 refers_to_env() {
-  printf '%s' "$1" | grep -Eq '(^|[[:space:]'\''\"=/])\.env($|\.|[[:space:]'\''\"|&;<>])'
+  printf '%s' "$1" | grep -Eq '(^|[^[:alnum:]_.\-])\.env($|[^[:alnum:]_])'
 }
 
 # Read uses file_path; Grep/Glob use path. Also scan Grep/Glob pattern (.env*).
