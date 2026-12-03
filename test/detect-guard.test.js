@@ -59,3 +59,40 @@ test('guard-env: Bash ls src → allow', () => {
   const out = runGuard({ tool_name: 'Bash', tool_input: { command: 'ls src' } });
   assert.ok(!denied(out), out);
 });
+
+// `ls -la .env*` reached the shell in a real session: the glob character was not in the list of
+// characters allowed to follow `.env`. Each form below prints or lists the file.
+for (const command of [
+  'ls -la .env*',
+  'cat .env*',
+  'cat .env?',
+  'cat <.env',
+  'echo "$(cat .env)"',
+  'cat {.env,.env.local}',
+  'cat config/.env*',
+  'cat `ls .env`',
+]) {
+  test(`guard-env: Bash ${command} → deny`, () => {
+    const out = runGuard({ tool_name: 'Bash', tool_input: { command } });
+    assert.ok(denied(out), out || '(empty = allowed, bug)');
+  });
+}
+
+// Not the file: a property, another file's name, or a regex over source code.
+for (const command of [
+  'node -e "process.stdout.write(String(Object.keys(process.env).length))"',
+  'rg "import.meta.env" src',
+  'rg "process\\.env\\." src',
+  'cat .envrc.example',
+  'ls prod.environment',
+]) {
+  test(`guard-env: Bash ${command} → allow`, () => {
+    const out = runGuard({ tool_name: 'Bash', tool_input: { command } });
+    assert.ok(!denied(out), out);
+  });
+}
+
+test('guard-env: Grep pattern process\\.env → allow', () => {
+  const out = runGuard({ tool_name: 'Grep', tool_input: { pattern: 'process\\.env\\.[A-Z_]+' } });
+  assert.ok(!denied(out), out);
+});
