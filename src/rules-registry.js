@@ -88,6 +88,7 @@ export const RULES = [
   { id: 'APX-RUL-015', category: 'Rules', title: 'Plan workflow described but no plan directory' },
   { id: 'APX-RUL-016', category: 'Rules', title: 'Plan directory is fragmented by topic' },
   { id: 'APX-RUL-017', category: 'Rules', title: 'Plan sections lack stable IDs or exit gates' },
+  { id: 'APX-RUL-022', category: 'Rules', title: 'Instruction file is over its line ceiling' },
 
   // ---- Styles --------------------------------------------------------------------------
   { id: 'APX-STY-001', category: 'Styles', title: 'Stray console logging outside tests' },

@@ -39,7 +39,7 @@ style + environment checks); the subagent adds the judgement calls a linter cann
 claude-harness/
 ├── README.md               # this file
 ├── core/                   # stack-agnostic
-│   ├── hooks/              # guard-secrets, guard-push, check-hygiene
+│   ├── hooks/              # tool guards, prompt guard, context and compaction hooks (below)
 │   ├── commands/          # ship, handoff, plan, config-check
 │   ├── agents/            # reusable subagents (reviewer, test-runner, config-auditor)
 │   ├── skills/            # extension point (empty by default; structure audited by agent-pipx)
@@ -49,6 +49,56 @@ claude-harness/
 │   └── swiftui/           # print/try!/as!, Xcode-managed files
 └── install-harness.sh      # per-project installer (link | vendor)
 ```
+
+## Core hooks
+
+| Hook | Event | What it does |
+|---|---|---|
+| `guard-push.sh` | `PreToolUse` (Bash) | Refuses a push while CI is running on the branch. |
+| `guard-env.sh` | `PreToolUse` (Bash, Read, Grep, Glob) | Keeps `.env` files out of the agent's context. |
+| `guard-secrets.sh` | `PreToolUse` (Write, Edit) | Refuses to write a live-looking credential into a file. |
+| `check-hygiene.sh` | `PostToolUse` (Edit, Write) | Flags merge-conflict markers and commit-blocking notes. |
+| `guard-prompt-secrets.sh` | `UserPromptSubmit` | Blocks a prompt that looks like it carries a credential. |
+| `context-meter.sh` | `UserPromptSubmit` | Over 200,000 tokens of context, tells the agent to hand off. |
+| `compact-keep.sh` | `PreCompact` | Tells the compaction summary what it must keep. |
+| `compact-resume.sh` | `SessionStart` (`compact`) | Sends the agent back to the plan and the progress log. |
+| `check-instruction-ceiling.sh` | `SessionStart` | Says so when `AGENTS.md` / `CLAUDE.md` is over its line ceiling. |
+
+All of them need `jq`. Without it, or on a payload they cannot parse, they stay silent.
+
+**The prompt guard and its limit.** `guard-prompt-secrets.sh` matches the provider-token patterns
+of `guard-secrets.sh`, an email address followed by `/` or `:` and a string, and the word
+password / credential followed by `:`, `=` or "is" and a value with a letter plus a digit or
+symbol. It cannot see a bare password with nothing next to it. A block keeps the text from the
+model only: Claude Code may still write a blocked prompt to the local transcript and the prompt
+history, so the message says to rotate the credential anyway. There is no bypass flag; rephrase
+the prompt without the value.
+
+**The context meter.** It adds the input-side token counts of the latest main-thread assistant
+message in the session transcript. Those fields are not documented, so when they cannot be read
+the hook prints nothing. The threshold is the one number at the top of the script. The meter
+instructs the agent; it does not end the session.
+
+**Compaction.** A `PreCompact` hook cannot give the agent a turn, so the work is split:
+`compact-keep.sh` shapes the summary (tracked ID, open exit-gate conditions, uncommitted files,
+the user's decisions), and `compact-resume.sh` has the agent read the durable records again.
+
+**The instruction-file ceiling.** An instruction file is loaded into every session. The ceiling
+is 200 lines unless the file states its own, with the reason:
+
+```
+<!-- agent-pipx:instruction-ceiling 286 (already longer when the rule landed) -->
+```
+
+A file that was already longer states its current length and only moves the number down. The
+hook and `agent-pipx check` (`APX-RUL-022`, a warning) read the same marker.
+
+## Review on ship
+
+`/ship` runs the `reviewer` subagent once on the new commit when the repository's instruction
+file names risk paths. A finding blocks the push only when it names what it breaks: a line of a
+binding document, an input with the wrong result it gives, or a named source that contradicts a
+stated fact. Everything else is a suggestion.
 
 ## Core vs pack — the split rule
 
