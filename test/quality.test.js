@@ -48,3 +48,44 @@ test('well-formed AGENTS.md → no quality warnings', () => {
   const f = runChecks(mkrepo({ 'AGENTS.md': md }));
   assert.ok(!has(f, WARN, /empty section|adherence drops/), 'no false-positive quality warnings');
 });
+
+// ---- instruction-file ceiling (APX-RUL-022) ------------------------------------------------
+
+const sized = (n, first = '# Project') =>
+  [first, ...Array.from({ length: n - 1 }, (_, i) => `- rule ${i}`)].join('\n') + '\n';
+const byId = (f, id) => f.items.filter((x) => x.id === id);
+
+test('AGENTS.md one line over the ceiling it states → APX-RUL-022 warning', () => {
+  const marker = '<!-- agent-pipx:instruction-ceiling 286 (already longer when the rule landed) -->';
+  const f = runChecks(mkrepo({ 'AGENTS.md': sized(287, marker) }));
+  const hits = byId(f, 'APX-RUL-022');
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].severity, WARN);
+  assert.match(hits[0].message, /AGENTS\.md is 287 lines, over its ceiling of 286/);
+  assert.equal(byId(f, 'APX-RUL-008').length, 0, 'the stated ceiling replaces the default size warning');
+});
+
+test('AGENTS.md at the ceiling it states → no size finding', () => {
+  const marker = '<!-- agent-pipx:instruction-ceiling 286 -->';
+  const f = runChecks(mkrepo({ 'AGENTS.md': sized(286, marker) }));
+  assert.equal(byId(f, 'APX-RUL-022').length, 0);
+  assert.equal(byId(f, 'APX-RUL-008').length, 0);
+});
+
+test('a stated ceiling under 200 is enforced too', () => {
+  const f = runChecks(mkrepo({ 'AGENTS.md': sized(51, '<!-- agent-pipx:instruction-ceiling 50 -->') }));
+  assert.match(byId(f, 'APX-RUL-022')[0].message, /over its ceiling of 50/);
+});
+
+test('a CLAUDE.md with its own text over the default ceiling → APX-RUL-022 warning', () => {
+  const f = runChecks(mkrepo({ 'AGENTS.md': sized(20), 'CLAUDE.md': '@AGENTS.md\n' + sized(201) }));
+  const hits = byId(f, 'APX-RUL-022');
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].file, 'CLAUDE.md');
+  assert.match(hits[0].message, /CLAUDE\.md is 202 lines, over its ceiling of 200/);
+});
+
+test('a CLAUDE.md that only imports AGENTS.md → no ceiling finding', () => {
+  const f = runChecks(mkrepo({ 'AGENTS.md': sized(20), 'CLAUDE.md': '@AGENTS.md\n' }));
+  assert.equal(byId(f, 'APX-RUL-022').length, 0);
+});

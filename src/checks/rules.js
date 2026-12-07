@@ -1,7 +1,7 @@
 // RULES checks: the AGENTS.md single source of truth exists, is real (not template stubs), and
 // is not missing while tool adapters expect it. Also advisory protocol hygiene when claimed.
 import path from 'node:path';
-import { detectAdapters, exists, readText } from '../detect.js';
+import { detectAdapters, exists, isRegularFile, readText } from '../detect.js';
 import { agentsMdPath } from '../ssot.js';
 import { checkProtocolArtifacts, checkProtocolSignals } from './protocol.js';
 import { checkClaims, extractSection } from './claims.js';
@@ -19,6 +19,7 @@ export function checkRules(repo, findings) {
     } else {
       findings.warn('Rules', 'no AGENTS.md — project rules are undocumented', null, 'APX-RUL-002');
     }
+    checkBridgeCeilings(repo, adapters, findings);
     // Progress-only repos can still get artifact hygiene without AGENTS.md.
     checkProtocolArtifacts(repo, null, findings);
     return;
@@ -40,6 +41,7 @@ export function checkRules(repo, findings) {
   }
 
   checkQuality(content, findings);
+  checkBridgeCeilings(repo, adapters, findings);
   checkCompleteness(content, findings);
   checkLayoutPaths(repo, content, findings);
   checkClaims(repo, content, findings);
@@ -139,13 +141,61 @@ export function extractRepoPaths(text) {
   return out;
 }
 
+// The line ceiling for an always-loaded instruction file. 200 unless the file states its own:
+//   <!-- agent-pipx:instruction-ceiling 286 (reason) -->
+// A file that was already longer states its current length and only moves the number down; the
+// checker cannot see history, so "only down" is the repository's rule to keep.
+const DEFAULT_CEILING = 200;
+const CEILING_MARKER = /<!--\s*agent-pipx:instruction-ceiling\s+(\d+)\b[^>]*-->/;
+
+/** @returns {number|null} the ceiling the file states, or null when it states none */
+export function statedCeiling(content) {
+  const m = content.match(CEILING_MARKER);
+  return m ? Number(m[1]) : null;
+}
+
+// Lines as an editor counts them: a trailing newline does not open another line.
+const countLines = (content) => (content === '' ? 0 : content.replace(/\n$/, '').split('\n').length);
+
+function checkCeiling(rel, content, ceiling, findings) {
+  const n = countLines(content);
+  if (n > ceiling) {
+    findings.warn(
+      'Rules',
+      `${rel} is ${n} lines, over its ceiling of ${ceiling} — cut it or move detail into scoped docs; raising the ceiling is the owner's decision`,
+      rel,
+    'APX-RUL-022');
+  } else {
+    findings.pass('Rules', `${rel} is within its line ceiling (${n}/${ceiling})`, rel);
+  }
+}
+
+// A bridge file that carries its own text (not a symlink to AGENTS.md) is loaded every session
+// too, so it is held to the same ceiling. Which files are bridges comes from adapters/tools.js.
+function checkBridgeCeilings(repo, adapters, findings) {
+  for (const { tool, files } of adapters) {
+    if (tool.bridge !== 'import-or-symlink') continue;
+    for (const rel of files) {
+      const abs = path.join(repo, rel);
+      if (!isRegularFile(abs)) continue;
+      const content = readText(abs);
+      const ceiling = statedCeiling(content) ?? DEFAULT_CEILING;
+      if (countLines(content) > ceiling) checkCeiling(rel, content, ceiling, findings);
+    }
+  }
+}
+
 // Quality-of-content checks on AGENTS.md: length and structure.
 function checkQuality(content, findings) {
   const lines = content.split('\n');
 
   // Claude Code's docs recommend keeping instruction files under ~200 lines — longer files
-  // consume more context and reduce how reliably the agent follows them.
-  if (lines.length > 200) {
+  // consume more context and reduce how reliably the agent follows them. A file that states its
+  // own ceiling is held to that number instead (APX-RUL-022).
+  const stated = statedCeiling(content);
+  if (stated != null) {
+    checkCeiling('AGENTS.md', content, stated, findings);
+  } else if (lines.length > DEFAULT_CEILING) {
     findings.warn(
       'Rules',
       `AGENTS.md is ${lines.length} lines — agent adherence drops past ~200; split into scoped rule files`,
