@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# UserPromptSubmit — tell the agent to hand off when the session's context is large.
+# UserPromptSubmit — when the session's context is large, tell the agent to keep its progress
+# record current so a compaction loses nothing, and to keep working in this session.
 #
 # Reads the latest main-thread assistant `usage` from the transcript and adds its input-side
 # counts (input + cache read + cache creation). Over the threshold it prints one instruction,
@@ -10,7 +11,9 @@
 # cannot be read the hook prints nothing and exits 0.
 set -uo pipefail
 
-# The one number to tune: context size, in tokens, above which the agent is told to hand off.
+# The one number to tune: context size, in tokens, above which the reminder prints. It is not a
+# limit: the session goes on and compacts when the window fills. An earlier version told the agent
+# to hand off here, which split one piece of work across many sessions.
 THRESHOLD=200000
 
 payload=$(cat)
@@ -38,5 +41,5 @@ tokens=$(tail -n 400 "$transcript" 2>/dev/null | jq -R -n -r '
 case "$tokens" in '' | *[!0-9]*) exit 0 ;; esac
 [ "$tokens" -gt "$THRESHOLD" ] || exit 0
 
-printf 'Context meter: this session holds about %s tokens of context, over the %s-token threshold. Finish the step you are on, write the handoff (tracked ID, open exit-gate conditions, uncommitted files, next step), and tell the user to start a new session. Do not start new work in this session.\n' "$tokens" "$THRESHOLD"
+printf 'Context meter: this session holds about %s tokens of context, over the %s-token threshold. This is not a limit: keep working in this session, and do not hand off or ask the user to start a new session because of this reading. If the progress record is behind, bring it up to date (tracked ID or bug, what is done, what is left, uncommitted files, how to reproduce what is open) so a compaction loses nothing.\n' "$tokens" "$THRESHOLD"
 exit 0

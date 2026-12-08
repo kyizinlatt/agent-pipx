@@ -59,7 +59,7 @@ claude-harness/
 | `guard-secrets.sh` | `PreToolUse` (Write, Edit) | Refuses to write a live-looking credential into a file. |
 | `check-hygiene.sh` | `PostToolUse` (Edit, Write) | Flags merge-conflict markers and commit-blocking notes. |
 | `guard-prompt-secrets.sh` | `UserPromptSubmit` | Blocks a prompt that looks like it carries a credential. |
-| `context-meter.sh` | `UserPromptSubmit` | Over 200,000 tokens of context, tells the agent to hand off. |
+| `context-meter.sh` | `UserPromptSubmit` | Over 200,000 tokens of context, tells the agent to keep its progress record current and keep working. |
 | `compact-keep.sh` | `PreCompact` | Tells the compaction summary what it must keep. |
 | `compact-resume.sh` | `SessionStart` (`compact`) | Sends the agent back to the plan and the progress log. |
 | `check-instruction-ceiling.sh` | `SessionStart` | Says so when `AGENTS.md` / `CLAUDE.md` is over its line ceiling. |
@@ -77,7 +77,8 @@ the prompt without the value.
 **The context meter.** It adds the input-side token counts of the latest main-thread assistant
 message in the session transcript. Those fields are not documented, so when they cannot be read
 the hook prints nothing. The threshold is the one number at the top of the script. The meter
-instructs the agent; it does not end the session.
+instructs the agent; it does not end the session, and it never tells the agent to hand off: the
+session goes on and compacts when its window fills.
 
 **Compaction.** A `PreCompact` hook cannot give the agent a turn, so the work is split:
 `compact-keep.sh` shapes the summary (tracked ID, open exit-gate conditions, uncommitted files,

@@ -130,8 +130,9 @@ test('context-meter prints one instruction over the threshold', opts, () => {
   assert.equal(out.trim().split('\n').length, 1);
   assert.match(out, /201003 tokens/);
   assert.match(out, /200000-token threshold/);
-  assert.match(out, /write the handoff/);
-  assert.match(out, /start a new session/);
+  assert.match(out, /keep working in this session/);
+  assert.match(out, /bring it up to date/);
+  assert.doesNotMatch(out, /tell the user to start a new session|Do not start new work/);
 });
 
 test('context-meter reads the main thread, not a subagent', opts, () => {
