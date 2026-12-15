@@ -134,3 +134,27 @@ test('new security rules are warnings, not failures (exit codes stay stable)', (
   assert.ok(security.length >= 4, 'several rules fired');
   for (const item of security) assert.equal(item.severity, WARN, `${item.id} must warn, not fail`);
 });
+
+// SEC-1: output carries counts, paths and messages only (AGENTS.md, Sensitive data). Text taken
+// from a command in AGENTS.md or a value in .mcp.json must not reach any output format.
+test('output: repo text from commands and MCP args reaches no output format', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const bin = fileURLToPath(new URL('../bin/agent-pipx.js', import.meta.url));
+  const marker = 'MARKER' + 'q7z3';
+  const repo = mkrepo({
+    'AGENTS.md': `${AGENTS}\n## Commands\n\n- Test: \`npm test\`\n- Deploy: \`npm run ${marker}\`\n`,
+    'package.json': { scripts: { test: 'node --test' } },
+    '.mcp.json': { mcpServers: { tools: { command: 'npx', args: ['-y', `pkg-${marker}`] } } },
+  });
+  const f = runChecks(repo);
+  assert.ok(hasId(f, 'APX-RUL-018'), 'unresolved command still reported');
+  assert.ok(hasId(f, 'APX-CFG-030'), 'unpinned package still reported');
+  for (const args of [['check'], ['check', '--json'], ['check', '--sarif'], ['report']]) {
+    const r = spawnSync(process.execPath, [bin, ...args, '--path', repo], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } });
+    assert.ok(r.stdout.length > 0, `${args.join(' ')} produced output`);
+    assert.ok(!(r.stdout + r.stderr).includes(marker), `${args.join(' ')} must not print repo text`);
+  }
+  assert.match(f.items.find((x) => x.id === 'APX-RUL-018').message, /line 8\b/, 'the finding names the line');
+  assert.match(f.items.find((x) => x.id === 'APX-CFG-030').message, /"tools"/, 'the server key is kept');
+});

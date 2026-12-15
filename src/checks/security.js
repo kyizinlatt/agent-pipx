@@ -49,11 +49,11 @@ export function checkMcpSecurity(repo, findings) {
 }
 
 function auditServer(rel, name, def, findings) {
-  const spec = unpinnedSpec(def);
-  if (spec) {
+  // The package argument is a value from args, so it is not printed; the server key locates it.
+  if (unpinnedSpec(def)) {
     findings.warn(
       'Config',
-      `MCP server "${name}" runs ${spec} unpinned — every session fetches the latest publish; pin a version`,
+      `MCP server "${name}" runs an unpinned package — every session fetches the latest publish; pin a version`,
       rel,
       'APX-CFG-030',
     );
