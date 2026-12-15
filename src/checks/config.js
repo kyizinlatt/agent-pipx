@@ -100,6 +100,11 @@ function checkClaudeDir(repo, claudeDir, findings) {
     findings.fail('Config', 'settings.json is not valid JSON', '.claude/settings.json', 'APX-CFG-013');
     return;
   }
+  // `null`, an array or a scalar parses but is not a settings file (QUAL-2).
+  if (settings === null || typeof settings !== 'object' || Array.isArray(settings)) {
+    findings.fail('Config', 'settings.json is not a JSON object', '.claude/settings.json', 'APX-CFG-013');
+    return;
+  }
   findings.pass('Config', 'settings.json is valid JSON');
 
   // Every hook command that points into the repo must exist and be executable.
@@ -139,12 +144,14 @@ function checkClaudeDir(repo, claudeDir, findings) {
 
 function collectHookCommands(settings) {
   const out = [];
-  const hooks = settings.hooks || {};
+  // Malformed entries are skipped, not trusted: a hand-edited file can hold every JSON shape.
+  const hooks = settings.hooks && typeof settings.hooks === 'object' ? settings.hooks : {};
   for (const event of Object.values(hooks)) {
     if (!Array.isArray(event)) continue;
     for (const matcher of event) {
-      for (const h of matcher.hooks || []) {
-        if (h.type === 'command' && h.command) out.push(h.command);
+      if (!matcher || !Array.isArray(matcher.hooks)) continue;
+      for (const h of matcher.hooks) {
+        if (h && h.type === 'command' && typeof h.command === 'string' && h.command) out.push(h.command);
       }
     }
   }

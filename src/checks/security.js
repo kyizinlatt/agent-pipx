@@ -36,6 +36,11 @@ export function checkMcpSecurity(repo, findings) {
       findings.warn('Config', `${rel} is not valid JSON`, rel, 'APX-CFG-010');
       continue;
     }
+    // `null`, an array or a scalar parses but cannot hold servers (QUAL-2).
+    if (!isPlainObject(parsed)) {
+      findings.warn('Config', `${rel} is not a JSON object`, rel, 'APX-CFG-010');
+      continue;
+    }
     const defs = parsed.mcpServers || parsed.servers || {};
     for (const [name, def] of Object.entries(defs)) {
       if (!def || typeof def !== 'object') continue;
@@ -79,6 +84,10 @@ function auditServer(rel, name, def, findings) {
       );
     }
   }
+}
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
 /** @returns {string|null} the package spec a runner would resolve fresh on every launch */
