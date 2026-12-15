@@ -35,6 +35,7 @@ const prompt = (text) => ({ hook_event_name: 'UserPromptSubmit', prompt: text })
 const BLOCKED = {
   'an email, a slash and a string': 'log in with name@example.com / hunter-two and check the page',
   'an email, a colon and a string': 'the account is name@example.com:Summer2024x',
+  'an email, a spaced colon and a string': 'the account is name@example.com: Summer2024x',
   'password: value': 'password: Summer2024!',
   'an env-style password assignment': 'DB_PASSWORD=s3cretvalue',
   'password is value': 'the password is hunter2x',
@@ -73,6 +74,7 @@ const ALLOWED = {
   'an scp path': 'scp build.tar user@host.example.com:/var/www/releases/',
   'two addresses': 'name@example.com / other@example.com are the admins',
   'an address in a sentence': 'email me at name@example.com, thanks',
+  'an address, a colon and prose': 'write to name@example.com: thanks again for the review',
   'a URL with a user': 'open https://user@example.com/path/page',
   'a non-English prompt': 'plan ရေးပါ',
 };
