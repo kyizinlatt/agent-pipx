@@ -58,6 +58,28 @@ if [ -n "$pack" ]; then
   [ -d "$PACK_DIR" ] || { echo "error: unknown pack: $pack (looked in $HARNESS_DIR/packs/)" >&2 ; exit 2 ; }
 fi
 
+# Preflight: the installer writes only inside the repo. A cloned repo can ship symlinks in the
+# paths below; following one would write outside it. Each path must not exist yet, or resolve
+# inside the repo's real path (a link that stays inside is fine). Refuse before the first write.
+command -v realpath >/dev/null 2>&1 || { echo "error: realpath is required to check install paths" >&2 ; exit 2 ; }
+repo_real=$(realpath "$repo")
+check_contained() {
+  rel="$1" ; p="$repo/$rel"
+  [ -L "$p" ] || [ -e "$p" ] || return 0
+  real=$(realpath "$p" 2>/dev/null) || real=""
+  case "$real" in "$repo_real" | "$repo_real"/*) return 0 ;; esac
+  echo "error: $rel resolves outside the repository (${real:-a dangling link}); refusing to write through it. Nothing was written." >&2
+  exit 2
+}
+for rel in .claude .claude/hooks .claude/commands .claude/skills .claude/agents \
+           .claude/settings.json .claude/.harness-manifest; do
+  check_contained "$rel"
+done
+# The seeds are written only when absent, so an existing file (or a link to one) is kept as is.
+for rel in AGENTS.md PROGRESS.md; do
+  [ -f "$repo/$rel" ] || check_contained "$rel"
+done
+
 TARGET="$repo/.claude"
 mkdir -p "$TARGET/hooks" "$TARGET/commands" "$TARGET/skills" "$TARGET/agents"
 

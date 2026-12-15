@@ -120,6 +120,12 @@ A project's committed `.claude/settings.json` references hooks by
   installer copies the harness in and writes a manifest recording which pack and version.
   `install-harness.sh <repo> --update` refreshes a vendored repo.
 
+In either mode the installer writes only inside `<repo>`. Before its first write it checks every
+path it would write (`.claude/` and its folders, `settings.json`, the manifest, and the seeds it
+would create): a symlink that resolves outside the repo, or a dangling one, stops the install
+with exit 2 and nothing written. A link that stays inside the repo is followed. It needs
+`realpath`.
+
 ## Plugin route (Claude Code plugins)
 
 `core`, `packs/web-ts` and `packs/swiftui` are also Claude Code plugin roots. Each
