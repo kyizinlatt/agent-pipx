@@ -122,3 +122,34 @@ test('config: symlinked .claude/ outside repo → warn, skip settings', () => {
   assert.ok(has(f, WARN, /symlink outside the repo/), 'must warn on escape');
   assert.ok(!has(f, 'pass', /settings\.json is valid JSON/), 'must not read outside settings');
 });
+
+// QUAL-2: valid JSON of the wrong shape must produce a finding, never a crash — a stack trace
+// loses the --json / --sarif output CI reads.
+test('config: wrong-shape JSON in .mcp.json and settings.json never crashes the check', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { fileURLToPath } = await import('node:url');
+  const bin = fileURLToPath(new URL('../bin/agent-pipx.js', import.meta.url));
+  const okHook = { type: 'command', command: '${CLAUDE_PROJECT_DIR}/.claude/hooks/ok.sh' };
+  const hooks = (entries) => JSON.stringify({ hooks: { PreToolUse: entries } });
+  const cases = [
+    { name: 'null .mcp.json', files: { '.mcp.json': 'null' }, id: 'APX-CFG-010', severity: 'warn' },
+    { name: 'array .mcp.json', files: { '.mcp.json': '[]' }, id: 'APX-CFG-010', severity: 'warn' },
+    { name: 'null settings.json', files: { '.claude/settings.json': 'null' }, id: 'APX-CFG-013', severity: 'fail' },
+    { name: 'null matcher entry', files: { '.claude/settings.json': hooks([null, { hooks: [okHook] }]) } },
+    { name: 'non-array hooks', files: { '.claude/settings.json': hooks([{ hooks: 5 }, { hooks: [okHook] }]) } },
+    { name: 'null hook', files: { '.claude/settings.json': hooks([{ hooks: [null, okHook] }]) } },
+    { name: 'non-string command', files: { '.claude/settings.json': hooks([{ hooks: [{ type: 'command', command: 5 }, okHook] }]) } },
+  ];
+  for (const c of cases) {
+    const repo = mkrepo({ 'AGENTS.md': AGENTS, '.claude/hooks/ok.sh': '#!/bin/sh\n', ...c.files });
+    fs.chmodSync(path.join(repo, '.claude/hooks/ok.sh'), 0o755);
+    const r = spawnSync(process.execPath, [bin, 'check', '--json', '--path', repo], { encoding: 'utf8' });
+    assert.ok(!/TypeError|\n\s+at /.test(r.stderr), `${c.name}: no stack trace (${r.stderr.split('\n')[0]})`);
+    const out = JSON.parse(r.stdout);
+    if (c.id) {
+      assert.ok(out.findings.some((f) => f.id === c.id && f.severity === c.severity && /not a JSON object/.test(f.message)), `${c.name}: ${c.id} reported`);
+    } else {
+      assert.ok(out.findings.some((f) => f.severity === 'pass' && /hook wired: \.claude\/hooks\/ok\.sh/.test(f.message)), `${c.name}: the well-formed hook is still checked`);
+    }
+  }
+});
