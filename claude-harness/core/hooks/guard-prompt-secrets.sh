@@ -24,8 +24,12 @@ payload=$(cat)
 IFS= read -r -d '' PROGRAM <<'JQ' || true
   def email: "(?<![A-Za-z0-9._%+/-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}";
   # `/` then a string that is not itself an address, or `:` glued to a token with no slash in
-  # it — so `a@example.com / b@example.com` and `git@github.com:owner/repo.git` pass.
-  def email_pair: email + "(?:\\s*/\\s*(?![A-Za-z0-9._%+-]+@)[^\\s/]{4,}|:[^\\s/:]{6,}(?=\\s|$))";
+  # it — so `a@example.com / b@example.com` and `git@github.com:owner/repo.git` pass. A `:`
+  # followed by a space is common in prose, so there the token must also look like a secret
+  # (a letter plus a digit or symbol): `a@example.com: thanks again` passes.
+  def email_pair: email + "(?:\\s*/\\s*(?![A-Za-z0-9._%+-]+@)[^\\s/]{4,}|:[^\\s/:]{6,}(?=\\s|$)"
+    + "|:\\s+(?![A-Za-z0-9._%+-]+@)(?!\\$)(?=[^\\s/]*[0-9!@#%^&*])(?=[^\\s/]*[A-Za-z])"
+    + "[^\\s/:\"'`(){}<>\\[\\]]{6,}(?=\\s|$))";
   # The value must look like a secret, not like code: no brackets, no leading `$`, and at
   # least one letter and one digit or symbol. `password: string` and `password = $DB_PASS` pass.
   def keyword_value:
