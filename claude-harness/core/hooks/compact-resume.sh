@@ -13,6 +13,6 @@ source=$(printf '%s' "$payload" | jq -r '.source // empty' 2>/dev/null) || exit 
 [ "$source" = "compact" ] || exit 0
 
 cat <<'EOF'
-This session was just compacted, and the summary above may have dropped detail. Before you go on: read the plan section for the tracked ID you are working on and the latest progress-log entry again, run `git status`, and check the open exit-gate conditions against them. If the summary and those records disagree, the records win. Prefer to finish the current step, write the handoff, and tell the user to start a new session.
+This session was just compacted, and the summary above may have dropped detail. Before you go on: read the plan section for the tracked ID you are working on and the latest progress-log entry again, run `git status`, and check the open exit-gate conditions against them. If the summary and those records disagree, the records win. The compaction made room: keep working in this session, and do not hand off or ask the user to start a new session because of it.
 EOF
 exit 0
