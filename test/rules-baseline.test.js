@@ -161,3 +161,42 @@ test('baseline never suppresses passes', async () => {
   assert.equal(f.count('pass'), passes, 'passes are untouched');
   assert.ok(f.suppressed > 0, 'suppressed count is reported, not hidden');
 });
+
+// QUAL-3: the baseline counts findings per rule + file. A second finding of an accepted rule in
+// an accepted file (a second committed key, say) is new and must still break the build.
+// Invented key ids, assembled at run time so no token-shaped literal sits in this file.
+const awsKey = (c) => `${'AKIA'}${c.repeat(16)}`;
+
+test('baseline: a second finding of the same rule in the same file is not suppressed', async () => {
+  const repo = mkrepo({ 'AGENTS.md': `# A\n\nkey ${awsKey('B')}\n` });
+  assert.equal(await run(['baseline', '--path', repo]), 0);
+  assert.equal(await run(['check', '--path', repo, '--baseline', DEFAULT_BASELINE]), 0, 'the known key is accepted');
+
+  fs.appendFileSync(path.join(repo, 'AGENTS.md'), `other ${awsKey('C')}\n`);
+  assert.equal(await run(['check', '--path', repo, '--baseline', DEFAULT_BASELINE]), 2, 'a new key still fails');
+});
+
+test('baseline: records how many findings each rule + file had', async () => {
+  const repo = mkrepo({ 'AGENTS.md': `# A\n\nkey ${awsKey('B')}\nother ${awsKey('C')}\n` });
+  await run(['baseline', '--path', repo]);
+  const saved = JSON.parse(fs.readFileSync(path.join(repo, DEFAULT_BASELINE), 'utf8'));
+  assert.equal(saved.version, 2);
+  const entry = saved.entries.find((e) => e.id === 'APX-SEC-001' && e.file === 'AGENTS.md');
+  assert.equal(entry.count, 2);
+  assert.equal(await run(['check', '--path', repo, '--baseline', DEFAULT_BASELINE]), 0, 'both known keys are accepted');
+  assert.ok(!fs.readFileSync(path.join(repo, DEFAULT_BASELINE), 'utf8').includes('AKIA'), 'no secret in the baseline');
+});
+
+test('baseline: a v1 entry, which has no count, accepts one finding only', async () => {
+  const repo = mkrepo({ 'AGENTS.md': `# A\n\nkey ${awsKey('B')}\nother ${awsKey('C')}\n` });
+  const { applyBaseline } = await import('../src/baseline.js');
+  fs.writeFileSync(
+    path.join(repo, 'v1.json'),
+    JSON.stringify({ version: 1, entries: [{ id: 'APX-SEC-001', category: 'Secrets', file: 'AGENTS.md' }] }),
+  );
+  const f = runChecks(repo);
+  const keys = f.items.filter((i) => i.id === 'APX-SEC-001').length;
+  assert.equal(keys, 2);
+  applyBaseline(f, path.join(repo, 'v1.json'));
+  assert.equal(f.items.filter((i) => i.id === 'APX-SEC-001').length, 2, 'over the count: every finding stays');
+});
