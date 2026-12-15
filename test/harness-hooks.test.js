@@ -194,6 +194,8 @@ test('compact-resume sends the agent back to the plan and the progress log after
   assert.equal(code, 0);
   assert.match(out, /plan section/);
   assert.match(out, /progress-log entry/);
+  assert.match(out, /keep working in this session/);
+  assert.doesNotMatch(out, /write the handoff|tell the user to start a new session/);
 });
 
 test('compact-resume is quiet for any other session start', opts, () => {
