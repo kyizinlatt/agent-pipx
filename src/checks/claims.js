@@ -52,15 +52,43 @@ function checkDocumentedCommands(repo, content, findings) {
     if (unresolved.length >= 8) break;
   }
   if (unresolved.length) {
+    // Line numbers, never the command text: output carries no file contents, and a token pasted
+    // into a documented command would otherwise reach CI logs and code scanning (SEC-1).
+    const lines = commandLines(content, sections, unresolved);
+    const where = lines.length ? ` (line${lines.length > 1 ? 's' : ''} ${lines.join(', ')})` : '';
     findings.warn(
       'Rules',
-      `AGENTS.md documents command(s) that do not resolve: ${unresolved.map((c) => `\`${c}\``).join(', ')} — an agent will run these verbatim`,
+      `AGENTS.md documents ${unresolved.length} command(s) that do not resolve${where} — an agent will run these verbatim`,
       'AGENTS.md',
       'APX-RUL-018',
     );
   } else if (checked > 0) {
     findings.pass('Rules', `AGENTS.md commands resolve (${checked} checked)`, 'AGENTS.md');
   }
+}
+
+/**
+ * 1-based lines of AGENTS.md where each unresolved command is written, within a command section.
+ * Sections are matched by body text, so a span quoted again elsewhere is not counted twice.
+ */
+function commandLines(content, sections, spans) {
+  const lines = content.split('\n');
+  const inSection = new Array(lines.length).fill(false);
+  for (const body of sections) {
+    const start = content.indexOf(body);
+    if (start < 0 || !body) continue;
+    const first = content.slice(0, start).split('\n').length - 1;
+    const count = body.split('\n').length;
+    for (let i = first; i < first + count && i < lines.length; i++) inSection[i] = true;
+  }
+  const out = new Set();
+  for (const span of spans) {
+    lines.forEach((line, i) => {
+      if (!inSection[i]) return;
+      for (const m of line.matchAll(/`([^`\n]+)`/g)) if (m[1].trim() === span) out.add(i + 1);
+    });
+  }
+  return [...out].sort((a, b) => a - b);
 }
 
 /** @returns {'ok'|'missing'|'skip'} */

@@ -28,8 +28,9 @@ test('commands: a documented npm script that does not exist is flagged', () => {
     'src/index.js': '',
   }));
   assert.ok(hasId(f, 'APX-RUL-018'), 'missing script flagged');
-  assert.match(msgFor(f, 'APX-RUL-018'), /npm run build/);
-  assert.ok(!/npm test/.test(msgFor(f, 'APX-RUL-018')), 'the script that exists is not reported');
+  // Only the line of the broken command is reported, never its text (SEC-1).
+  assert.match(msgFor(f, 'APX-RUL-018'), /1 command\(s\) that do not resolve \(line 6\)/, 'only the line of the missing script');
+  assert.ok(!/npm run build|npm test/.test(msgFor(f, 'APX-RUL-018')), 'no command text in the message');
 });
 
 test('commands: scripts, make targets and file paths that resolve stay quiet', () => {
