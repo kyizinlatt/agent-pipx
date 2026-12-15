@@ -73,8 +73,15 @@ agent-pipx check --baseline .agent-pipx-baseline.json
 ```
 
 A baseline matches on rule ID + file, never on the message, so rewording a finding does not
-silently un-accept it. Accepted findings are still counted in the summary (`N baselined`) — they
-are acknowledged, not hidden — and a new finding still exits non-zero.
+silently un-accept it. It also records how many findings each rule + file had: one more (a second
+key committed to a file that already had one, say) and every finding for that rule + file is
+reported again, since which one is new cannot be told. Accepted findings are still counted in the
+summary (`N baselined`) — they are acknowledged, not hidden — and a new finding still exits
+non-zero.
+
+A baseline written before 0.7.0 (`"version": 1`) has no counts, so each entry accepts one
+finding. If a rule fired more than once in a file when you wrote it, those findings show again:
+check them, then run `agent-pipx baseline --yes` to rewrite the file.
 
 ## What it checks
 
